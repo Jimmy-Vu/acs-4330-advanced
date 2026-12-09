@@ -13,6 +13,7 @@ const petSchema = new mongoose.Schema({
     ref: 'Shelter',
     index: true,
   },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 })
 
 export default mongoose.model('Pet', petSchema)

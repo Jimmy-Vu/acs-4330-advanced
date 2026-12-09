@@ -3,6 +3,18 @@ import { gql } from '@apollo/client'
 import { useQuery, useMutation } from '@apollo/client/react'
 import { GET_PETS, ADD_PET, UPDATE_PET, DELETE_PET, ME } from './queries.js'
 import Auth from './Auth.jsx'
+import PetPages from './PetPages.jsx'
+import PetFeed from './PetFeed.jsx'
+
+// Inserting into or removing from a sorted, paginated list in the cache is tricky (page
+// boundaries move, and every species has its own list). Instead, drop every cached paginated
+// list (so a list that is not on screen is fetched fresh when visited again) and refetch the
+// ones that are on screen. Eviction alone does not make active queries refetch.
+function evictPaginatedLists(cache) {
+  cache.evict({ fieldName: 'petsPage' })
+  cache.evict({ fieldName: 'petsConnection' })
+}
+const REFETCH_PAGINATED = ['GetPetsPage', 'GetPetsConnection']
 
 export default function App() {
   const { data, loading, error } = useQuery(GET_PETS)
@@ -30,10 +42,16 @@ export default function App() {
           },
         },
       })
+      evictPaginatedLists(cache)
     },
+    refetchQueries: REFETCH_PAGINATED,
   })
   // No update function: the response includes the id, so the cached Pet is updated automatically
-  const [updatePet, { error: updateError }] = useMutation(UPDATE_PET)
+  // everywhere (including the paginated lists). The offset pages are sorted by name, though, so
+  // refetch them in case the renamed pet moved to another page.
+  const [updatePet, { error: updateError }] = useMutation(UPDATE_PET, {
+    refetchQueries: ['GetPetsPage'],
+  })
   const [deletePet, { error: deleteError }] = useMutation(DELETE_PET, {
     update(cache, _result, { variables }) {
       // During an optimistic update, cache.evict can't remove an entity from the base cache
@@ -47,8 +65,10 @@ export default function App() {
         },
       })
       cache.evict({ id: cache.identify({ __typename: 'Pet', id: variables.id }) })
+      evictPaginatedLists(cache)
       cache.gc()
     },
+    refetchQueries: REFETCH_PAGINATED,
   })
   const [name, setName] = useState('')
   const [species, setSpecies] = useState('cat')
@@ -120,6 +140,7 @@ export default function App() {
       {addError && <p role="alert">Could not add pet: {addError.message}</p>}
       {updateError && <p role="alert">Could not rename pet: {updateError.message}</p>}
       {deleteError && <p role="alert">Could not delete pet: {deleteError.message}</p>}
+      <h2>All pets</h2>
       {loading && <p>Loading...</p>}
       {error && <p>Error: {error.message}</p>}
       <ul>
@@ -150,6 +171,10 @@ export default function App() {
           )
         })}
       </ul>
+      <h2>Pages (offset pagination)</h2>
+      <PetPages />
+      <h2>Feed (cursor pagination)</h2>
+      <PetFeed />
     </main>
   )
 }

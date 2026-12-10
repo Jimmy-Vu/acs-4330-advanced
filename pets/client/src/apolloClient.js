@@ -19,16 +19,14 @@ const authLink = new SetContextLink(({ headers }) => ({
 const wsLink = new GraphQLWsLink(
   createClient({
     url: 'ws://localhost:4000/graphql',
-    // Sent once, when the WebSocket connects. Our subscriptions are public, so a login
-    // after that does not need a reconnect.
     connectionParams: () => ({ authorization: authHeader() }),
   })
 )
 
 const splitLink = ApolloLink.split(
   ({ operationType }) => operationType === OperationTypeNode.SUBSCRIPTION,
-  wsLink, // true  → WebSocket
-  authLink.concat(httpLink) // false → HTTP with auth header
+  wsLink,
+  authLink.concat(httpLink)
 )
 
 const client = new ApolloClient({
@@ -37,7 +35,6 @@ const client = new ApolloClient({
     typePolicies: {
       Query: {
         fields: {
-          // Merge pages into one list. Each species keeps its own list.
           petsConnection: relayStylePagination(['species']),
         },
       },

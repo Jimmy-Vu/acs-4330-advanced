@@ -15,38 +15,34 @@ import Pet from './models/Pet.js'
 import Shelter from './models/Shelter.js'
 import User from './models/User.js'
 import { getUserFromToken } from './auth.js'
+import { createLoaders } from './loaders.js'
 
 await mongoose.connect(process.env.MONGO_URI)
 console.log('Connected to MongoDB')
 
-// One schema, shared by the HTTP server and the WebSocket server
 const schema = makeExecutableSchema({ typeDefs, resolvers })
 const models = { Pet, Shelter, User }
 
 const app = express()
 const httpServer = createServer(app)
 
-// WebSocket server for subscriptions
 const wsServer = new WebSocketServer({ server: httpServer, path: '/graphql' })
 const wsCleanup = useServer(
   {
     schema,
-    // Runs once per WebSocket connection
     context: async (ctx) => ({
       user: getUserFromToken(ctx.connectionParams?.authorization),
       ...models,
+      loaders: createLoaders(models),
     }),
   },
   wsServer
 )
 
-// Apollo Server for queries and mutations
 const server = new ApolloServer({
   schema,
   plugins: [
-    // Shut down the HTTP server cleanly
     ApolloServerPluginDrainHttpServer({ httpServer }),
-    // Shut down the WebSocket server cleanly
     {
       async serverWillStart() {
         return {
@@ -66,10 +62,10 @@ app.use(
   cors(),
   express.json(),
   expressMiddleware(server, {
-    // Runs once per HTTP request
     context: async ({ req }) => ({
       user: getUserFromToken(req.headers.authorization),
       ...models,
+      loaders: createLoaders(models),
     }),
   })
 )

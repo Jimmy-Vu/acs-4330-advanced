@@ -7,7 +7,7 @@ export default function Auth() {
   const { data } = useQuery(ME)
   const [login, { error: loginError }] = useMutation(LOGIN)
   const [register, { error: registerError }] = useMutation(REGISTER)
-  const [mode, setMode] = useState('login') // 'login' or 'register'
+  const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
 
@@ -19,15 +19,14 @@ export default function Auth() {
       localStorage.setItem('token', data[mode].token)
       setEmail('')
       setPassword('')
-      await client.resetStore() // refetch everything as the new user
+      await client.resetStore()
     } catch {
-      // error is shown below
     }
   }
 
   const handleLogout = async () => {
     localStorage.removeItem('token')
-    await client.resetStore() // clear cached data from the old user
+    await client.resetStore()
   }
 
   if (data?.me) {

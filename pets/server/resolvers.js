@@ -3,27 +3,23 @@ import { GraphQLError } from 'graphql'
 import { withFilter } from 'graphql-subscriptions'
 import { signToken, requireAuth, requireRole, requireOwnerOrAdmin } from './auth.js'
 import { pubsub, PET_ADDED, PET_DELETED } from './pubsub.js'
+import { createLoaders } from './loaders.js'
 
-// Cursors are opaque to clients: today they hold a pet's _id, but that can change later
 const encodeCursor = (id) => Buffer.from(String(id)).toString('base64')
 const decodeCursor = (cursor) => Buffer.from(cursor, 'base64').toString('utf8')
 
-// Note: Mongoose queries are lazy "thenables" and Mongoose 9 refuses to run one
-// twice. Apollo Server 5 and graphql-js each call .then() on a resolver's return
-// value, so queries are finished with .exec(), which returns a real Promise.
 const resolvers = {
   Query: {
     me: (_, __, { user, User }) => (user ? User.findById(user.userId).exec() : null),
     pets: (_, __, { Pet }) => Pet.find().exec(),
 
     petsPage: async (_, { limit, offset }, { Pet }) => {
-      const safeLimit = Math.min(Math.max(limit, 1), 50) // between 1 and 50
-      const safeOffset = Math.max(offset, 0)
+      const safeLimit = Math.min(Math.max(limit, 1), 50)
       const [items, total] = await Promise.all([
-        Pet.find().sort({ name: 1, _id: 1 }).skip(safeOffset).limit(safeLimit).exec(),
+        Pet.find().sort({ name: 1, _id: 1 }).skip(offset).limit(safeLimit).exec(),
         Pet.countDocuments().exec(),
       ])
-      return { items, total, hasMore: safeOffset + items.length < total }
+      return { items, total, hasMore: offset + items.length < total }
     },
 
     petsConnection: async (_, { first, after, species }, { Pet }) => {
@@ -32,7 +28,6 @@ const resolvers = {
       if (species) filter.species = species
       if (after) filter._id = { $gt: decodeCursor(after) }
 
-      // Ask for one extra to find out if there's a next page
       const docs = await Pet.find(filter).sort({ _id: 1 }).limit(limit + 1).exec()
       const hasNextPage = docs.length > limit
       const pets = docs.slice(0, limit)
@@ -84,7 +79,6 @@ const resolvers = {
     addPet: async (_, args, context) => {
       const user = requireAuth(context)
       const pet = await context.Pet.create({ ...args, createdBy: user.userId })
-      // The payload key must match the subscription field name
       pubsub.publish(PET_ADDED, { petAdded: pet })
       return pet
     },
@@ -113,25 +107,27 @@ const resolvers = {
   },
   Subscription: {
     petAdded: {
-      // With a species argument, only pets of that species are sent
       subscribe: withFilter(
         () => pubsub.asyncIterableIterator(PET_ADDED),
         (payload, variables) => !variables.species || payload.petAdded.species === variables.species
       ),
+      resolve: (payload, _, context) => {
+        context.loaders = createLoaders(context)
+        return payload.petAdded
+      },
     },
     petDeleted: {
       subscribe: () => pubsub.asyncIterableIterator(PET_DELETED),
     },
   },
   Pet: {
-    shelter: (pet, _, { Shelter }) => {
-      if (!pet.shelterId) return null
-      return Shelter.findById(pet.shelterId).exec()
-    },
-    createdBy: (pet, _, { User }) => (pet.createdBy ? User.findById(pet.createdBy).exec() : null),
+    shelter: (pet, _, { loaders }) =>
+      pet.shelterId ? loaders.shelterById.load(pet.shelterId.toString()) : null,
+    createdBy: (pet, _, { loaders }) =>
+      pet.createdBy ? loaders.userById.load(pet.createdBy.toString()) : null,
   },
   Shelter: {
-    pets: (shelter, _, { Pet }) => Pet.find({ shelterId: shelter.id }).exec(),
+    pets: (shelter, _, { loaders }) => loaders.petsByShelterId.load(shelter.id),
   },
 }
 

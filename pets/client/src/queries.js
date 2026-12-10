@@ -74,7 +74,6 @@ export const DELETE_PET = gql`
   }
 `
 
-// species is optional: leave it out to hear about every new pet
 export const PET_ADDED = gql`
   subscription OnPetAdded($species: String) {
     petAdded(species: $species) {

@@ -12,7 +12,6 @@ export default function PetPages() {
   const result = (data ?? previousData)?.petsPage
   const totalPages = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1
 
-  // If pets were deleted and the current page no longer exists, go back to the last page
   if (result && page > totalPages - 1) setPage(totalPages - 1)
 
   if (error) return <p>Error: {error.message}</p>

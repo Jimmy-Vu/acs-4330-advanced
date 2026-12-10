@@ -7,7 +7,6 @@ import PetPages from './PetPages.jsx'
 import PetFeed from './PetFeed.jsx'
 import LiveActivity from './LiveActivity.jsx'
 import { usePetSubscriptions } from './usePetSubscriptions.js'
-import { evictPaginatedLists, REFETCH_PAGINATED } from './paginated.js'
 
 export default function App() {
   usePetSubscriptions()
@@ -19,7 +18,6 @@ export default function App() {
       cache.modify({
         fields: {
           pets(existing = [], { readField }) {
-            // The petAdded subscription event can arrive before this response and add the pet first
             if (existing.some(ref => readField('id', ref) === data.addPet.id)) return existing
             const newRef = cache.writeFragment({
               data: data.addPet,
@@ -38,21 +36,12 @@ export default function App() {
           },
         },
       })
-      evictPaginatedLists(cache)
     },
-    refetchQueries: REFETCH_PAGINATED,
+    refetchQueries: ['GetPetsPage', 'GetPetsConnection'],
   })
-  // No update function: the response includes the id, so the cached Pet is updated automatically
-  // everywhere (including the paginated lists). The offset pages are sorted by name, though, so
-  // refetch them in case the renamed pet moved to another page.
-  const [updatePet, { error: updateError }] = useMutation(UPDATE_PET, {
-    refetchQueries: ['GetPetsPage'],
-  })
+  const [updatePet, { error: updateError }] = useMutation(UPDATE_PET)
   const [deletePet, { error: deleteError }] = useMutation(DELETE_PET, {
     update(cache, _result, { variables }) {
-      // During an optimistic update, cache.evict can't remove an entity from the base cache
-      // (it returns false), so also drop the pet from the cached list. That is what makes the
-      // optimistic delete appear instantly, and it is rolled back if the mutation fails.
       cache.modify({
         fields: {
           pets(existing = [], { readField }) {
@@ -61,10 +50,9 @@ export default function App() {
         },
       })
       cache.evict({ id: cache.identify({ __typename: 'Pet', id: variables.id }) })
-      evictPaginatedLists(cache)
       cache.gc()
     },
-    refetchQueries: REFETCH_PAGINATED,
+    refetchQueries: ['GetPetsPage', 'GetPetsConnection'],
   })
   const [name, setName] = useState('')
   const [species, setSpecies] = useState('cat')
@@ -80,15 +68,12 @@ export default function App() {
             id: `temp-${Date.now()}`,
             name,
             species,
-            // The server sets createdBy from the token; the optimistic pet needs it too,
-            // or the cached GetPets list would be missing a field for the new pet.
             createdBy: { __typename: 'User', id: me.id },
           },
         },
       })
       setName('')
     } catch {
-      // addError is set; the optimistic pet has been removed
     }
   }
 
@@ -96,7 +81,6 @@ export default function App() {
     try {
       await updatePet({ variables: { id, name: newName } })
     } catch {
-      // updateError is set; the cached name was never changed
     }
   }
 
@@ -107,11 +91,9 @@ export default function App() {
         optimisticResponse: { deletePet: true },
       })
     } catch {
-      // deleteError is set; the optimistic delete has been rolled back
     }
   }
 
-  // Same rule as the server: the creator or an admin can change a pet
   const canEdit = (pet) => me && (pet.createdBy?.id === me.id || me.role === 'admin')
 
   return (

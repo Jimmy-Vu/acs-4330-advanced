@@ -3,11 +3,10 @@ import { useQuery } from '@apollo/client/react'
 import { GET_PETS_CONNECTION } from './queries.js'
 
 export default function PetFeed() {
-  const [species, setSpecies] = useState('') // '' means all species
+  const [species, setSpecies] = useState('')
   const { data, error, fetchMore } = useQuery(GET_PETS_CONNECTION, {
     variables: { first: 10, species: species || undefined },
   })
-  // data is empty while the list loads (also briefly after a mutation clears the cached list)
   const connection = data?.petsConnection
 
   return (

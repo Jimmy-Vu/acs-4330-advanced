@@ -3,7 +3,7 @@ import { useSubscription } from '@apollo/client/react'
 import { PET_ADDED } from './queries.js'
 
 export default function LiveActivity() {
-  const [species, setSpecies] = useState('') // '' means every species
+  const [species, setSpecies] = useState('')
   const { data, loading, error } = useSubscription(PET_ADDED, {
     variables: { species: species || undefined },
   })

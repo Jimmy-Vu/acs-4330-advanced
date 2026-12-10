@@ -13,9 +13,9 @@ export function getUserFromToken(authHeader = '') {
   const token = authHeader.replace('Bearer ', '')
   if (!token) return null
   try {
-    return jwt.verify(token, process.env.JWT_SECRET) // { userId, role, iat, exp }
+    return jwt.verify(token, process.env.JWT_SECRET)
   } catch {
-    return null // expired or tampered token: treat as logged out
+    return null
   }
 }
 

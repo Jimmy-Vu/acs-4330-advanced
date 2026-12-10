@@ -65,6 +65,11 @@ const typeDefs = `#graphql
     deletePet(id: ID!): Boolean!
     addShelter(name: String!, city: String!): Shelter!
   }
+
+  type Subscription {
+    petAdded(species: String): Pet!
+    petDeleted: ID!
+  }
 `
 
 export default typeDefs

@@ -5,18 +5,12 @@ import { GET_PETS, ADD_PET, UPDATE_PET, DELETE_PET, ME } from './queries.js'
 import Auth from './Auth.jsx'
 import PetPages from './PetPages.jsx'
 import PetFeed from './PetFeed.jsx'
-
-// Inserting into or removing from a sorted, paginated list in the cache is tricky (page
-// boundaries move, and every species has its own list). Instead, drop every cached paginated
-// list (so a list that is not on screen is fetched fresh when visited again) and refetch the
-// ones that are on screen. Eviction alone does not make active queries refetch.
-function evictPaginatedLists(cache) {
-  cache.evict({ fieldName: 'petsPage' })
-  cache.evict({ fieldName: 'petsConnection' })
-}
-const REFETCH_PAGINATED = ['GetPetsPage', 'GetPetsConnection']
+import LiveActivity from './LiveActivity.jsx'
+import { usePetSubscriptions } from './usePetSubscriptions.js'
+import { evictPaginatedLists, REFETCH_PAGINATED } from './paginated.js'
 
 export default function App() {
+  usePetSubscriptions()
   const { data, loading, error } = useQuery(GET_PETS)
   const { data: meData } = useQuery(ME)
   const me = meData?.me
@@ -24,7 +18,9 @@ export default function App() {
     update(cache, { data }) {
       cache.modify({
         fields: {
-          pets(existing = []) {
+          pets(existing = [], { readField }) {
+            // The petAdded subscription event can arrive before this response and add the pet first
+            if (existing.some(ref => readField('id', ref) === data.addPet.id)) return existing
             const newRef = cache.writeFragment({
               data: data.addPet,
               fragment: gql`
@@ -140,6 +136,8 @@ export default function App() {
       {addError && <p role="alert">Could not add pet: {addError.message}</p>}
       {updateError && <p role="alert">Could not rename pet: {updateError.message}</p>}
       {deleteError && <p role="alert">Could not delete pet: {deleteError.message}</p>}
+      <h2>Live activity</h2>
+      <LiveActivity />
       <h2>All pets</h2>
       {loading && <p>Loading...</p>}
       {error && <p>Error: {error.message}</p>}

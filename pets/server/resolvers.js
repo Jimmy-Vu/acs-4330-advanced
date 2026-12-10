@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs'
 import { GraphQLError } from 'graphql'
+import { withFilter } from 'graphql-subscriptions'
 import { signToken, requireAuth, requireRole, requireOwnerOrAdmin } from './auth.js'
+import { pubsub, PET_ADDED, PET_DELETED } from './pubsub.js'
 
 // Cursors are opaque to clients: today they hold a pet's _id, but that can change later
 const encodeCursor = (id) => Buffer.from(String(id)).toString('base64')
@@ -79,9 +81,12 @@ const resolvers = {
       return { token: signToken(user), user }
     },
 
-    addPet: (_, args, context) => {
+    addPet: async (_, args, context) => {
       const user = requireAuth(context)
-      return context.Pet.create({ ...args, createdBy: user.userId })
+      const pet = await context.Pet.create({ ...args, createdBy: user.userId })
+      // The payload key must match the subscription field name
+      pubsub.publish(PET_ADDED, { petAdded: pet })
+      return pet
     },
 
     updatePet: async (_, { id, ...fields }, context) => {
@@ -97,12 +102,25 @@ const resolvers = {
       if (!pet) return false
       requireOwnerOrAdmin(context, pet)
       await pet.deleteOne()
+      pubsub.publish(PET_DELETED, { petDeleted: id })
       return true
     },
 
     addShelter: (_, args, context) => {
       requireRole(context, 'admin')
       return context.Shelter.create(args)
+    },
+  },
+  Subscription: {
+    petAdded: {
+      // With a species argument, only pets of that species are sent
+      subscribe: withFilter(
+        () => pubsub.asyncIterableIterator(PET_ADDED),
+        (payload, variables) => !variables.species || payload.petAdded.species === variables.species
+      ),
+    },
+    petDeleted: {
+      subscribe: () => pubsub.asyncIterableIterator(PET_DELETED),
     },
   },
   Pet: {

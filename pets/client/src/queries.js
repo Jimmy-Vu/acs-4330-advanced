@@ -74,6 +74,26 @@ export const DELETE_PET = gql`
   }
 `
 
+// species is optional: leave it out to hear about every new pet
+export const PET_ADDED = gql`
+  subscription OnPetAdded($species: String) {
+    petAdded(species: $species) {
+      id
+      name
+      species
+      createdBy {
+        id
+      }
+    }
+  }
+`
+
+export const PET_DELETED = gql`
+  subscription OnPetDeleted {
+    petDeleted
+  }
+`
+
 export const ME = gql`
   query Me {
     me {
